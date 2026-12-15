@@ -11,6 +11,7 @@
 .svn/
 .swiftpm/
 migrate_working_dir/
+backend/.env
 
 # IntelliJ related
 *.iml
@@ -27,11 +28,16 @@ migrate_working_dir/
 **/doc/api/
 **/ios/Flutter/.last_build_id
 .dart_tool/
+.flutter-plugins*
 .flutter-plugins-dependencies
 .pub-cache/
 .pub/
-/build/
+build/
 /coverage/
+*.apk
+.env*
+!**/.env.example
+node_modules/
 
 # Symbolication related
 app.*.symbols

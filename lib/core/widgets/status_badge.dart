@@ -4,6 +4,7 @@ import 'package:smart_factory_qc/core/theme/app_theme.dart';
 import 'package:smart_factory_qc/domain/models/batch_status.dart';
 
 Color statusForeground(BatchStatus s) => switch (s) {
+      BatchStatus.pending => AppColors.slate600,
       BatchStatus.passed => AppColors.passedText,
       BatchStatus.quarantined => AppColors.quarantinedText,
       BatchStatus.failed => AppColors.failedText,
@@ -11,6 +12,7 @@ Color statusForeground(BatchStatus s) => switch (s) {
     };
 
 Color statusBackground(BatchStatus s) => switch (s) {
+      BatchStatus.pending => AppColors.slate100,
       BatchStatus.passed => AppColors.passedSoft,
       BatchStatus.quarantined => AppColors.quarantinedSoft,
       BatchStatus.failed => AppColors.failedSoft,
@@ -19,6 +21,7 @@ Color statusBackground(BatchStatus s) => switch (s) {
 
 /// Icon + text so status is never conveyed by colour alone.
 IconData statusIcon(BatchStatus s) => switch (s) {
+      BatchStatus.pending => Icons.pending_actions_rounded,
       BatchStatus.passed => Icons.check_circle_rounded,
       BatchStatus.quarantined => Icons.warning_amber_rounded,
       BatchStatus.failed => Icons.cancel_rounded,

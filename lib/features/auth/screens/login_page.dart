@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smart_factory_qc/core/constants/app_colors.dart';
 import 'package:smart_factory_qc/core/theme/app_spacing.dart';
+import 'package:smart_factory_qc/data/services/api_service.dart';
 import 'package:smart_factory_qc/features/auth/providers/sign_in_controller.dart';
 import 'package:smart_factory_qc/features/auth/widgets/login_text_field.dart';
+import 'package:smart_factory_qc/features/shared/widgets/server_settings_dialog.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({
@@ -59,12 +61,20 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   Widget build(BuildContext context) {
     ref.listen<AsyncValue<void>>(signInControllerProvider, (previous, next) {
       if (next is AsyncError) {
+        final message = next.error.toString();
+        final connectionProblem = message.contains('Cannot reach') ||
+            message.contains('did not respond');
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
-            const SnackBar(
-              content:
-                  Text('Sign in failed. Check your details and try again.'),
+            SnackBar(
+              content: Text(message),
+              action: connectionProblem
+                  ? SnackBarAction(
+                      label: 'Server',
+                      onPressed: () => _openServerDialog(context),
+                    )
+                  : null,
             ),
           );
       } else if ((previous?.isLoading ?? false) && next is AsyncData<void>) {
@@ -80,7 +90,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         backgroundColor: AppColors.background,
         body: Column(
           children: [
-            const _Header(),
+            _Header(
+              serverUrl: ApiService.baseUrl,
+              onOpenServerSettings: () => _openServerDialog(context),
+            ),
             Expanded(
               child: SingleChildScrollView(
                 keyboardDismissBehavior:
@@ -103,6 +116,20 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     _buildForgotPassword(isLoading),
                     const SizedBox(height: AppSpacing.x2),
                     _SignInButton(isLoading: isLoading, onPressed: _submit),
+                    const SizedBox(height: AppSpacing.x1),
+                    Align(
+                      alignment: Alignment.center,
+                      child: TextButton.icon(
+                        onPressed:
+                            isLoading ? null : () => _openServerDialog(context),
+                        icon: const Icon(Icons.settings_rounded, size: 16),
+                        label: const Text('Server settings'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.slate600,
+                          textStyle: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                    ),
                     const SizedBox(height: AppSpacing.x3),
                     const _FooterNote(),
                   ],
@@ -195,6 +222,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       ),
     );
   }
+
+  Future<void> _openServerDialog(BuildContext context) async {
+    final saved = await showServerSettingsDialog(context);
+    if (saved == null || !context.mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('Server saved: $saved')));
+  }
 }
 
 // -----------------------------------------------------------------------------
@@ -202,7 +238,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 // -----------------------------------------------------------------------------
 
 class _Header extends StatelessWidget {
-  const _Header();
+  const _Header({
+    required this.serverUrl,
+    required this.onOpenServerSettings,
+  });
+
+  final String serverUrl;
+  final VoidCallback onOpenServerSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -216,21 +258,33 @@ class _Header extends StatelessWidget {
         AppSpacing.x3,
         AppSpacing.x2,
       ),
-      child: const Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Smart Factory',
-            style: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 24,
-              fontWeight: FontWeight.w700,
-              height: 1.2,
-              color: AppColors.white,
-            ),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Smart Factory',
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    height: 1.2,
+                    color: AppColors.white,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: onOpenServerSettings,
+                tooltip: 'Server settings',
+                color: AppColors.white,
+                icon: const Icon(Icons.settings_rounded),
+              ),
+            ],
           ),
-          SizedBox(height: 2),
-          Text(
+          const SizedBox(height: 2),
+          const Text(
             'QUALITY & INVENTORY',
             style: TextStyle(
               fontFamily: 'Inter',
@@ -238,6 +292,16 @@ class _Header extends StatelessWidget {
               fontWeight: FontWeight.w500,
               letterSpacing: 0.8,
               color: AppColors.slate400,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.x1),
+          Text(
+            serverUrl,
+            style: TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: AppColors.white,
             ),
           ),
         ],
@@ -355,7 +419,7 @@ class _FooterNote extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Use your Northworks account. Need access? Contact your shift supervisor.',
+          'Use your Smart Factory account. Need access? Contact your shift supervisor.',
           style: TextStyle(
             fontFamily: 'Inter',
             fontSize: 13,
@@ -365,7 +429,7 @@ class _FooterNote extends StatelessWidget {
         ),
         SizedBox(height: AppSpacing.x2),
         Text(
-          'NORTHWORKS   /   SECURE SHOP-FLOOR ACCESS',
+          'SMART FACTORY   /   SECURE SHOP-FLOOR ACCESS',
           style: TextStyle(
             fontFamily: 'Inter',
             fontSize: 11,

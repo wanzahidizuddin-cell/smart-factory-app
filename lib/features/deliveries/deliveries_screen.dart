@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smart_factory_qc/core/theme/app_colors.dart';
 import 'package:smart_factory_qc/core/theme/app_theme.dart';
 import 'package:smart_factory_qc/core/utils/format.dart';
+import 'package:smart_factory_qc/core/widgets/product_visual_thumbnail.dart';
 import 'package:smart_factory_qc/core/widgets/section_label.dart';
 import 'package:smart_factory_qc/core/widgets/status_badge.dart';
 import 'package:smart_factory_qc/domain/models/delivery.dart';
@@ -55,7 +56,7 @@ class DeliveriesScreen extends ConsumerWidget {
                   onChanged: ref.read(deliveryFilterProvider.notifier).setQuery,
                   style: AppTextStyles.body,
                   decoration: const InputDecoration(
-                    hintText: 'Search batch or supplier',
+                    hintText: 'Search storage batches, SKUs, or suppliers...',
                     suffixIcon:
                         Icon(Icons.search_rounded, color: AppColors.slate500),
                   ),
@@ -104,11 +105,13 @@ class DeliveriesScreen extends ConsumerWidget {
                   return CollectionEmptyState(
                     icon: Icons.inbox_outlined,
                     title: noFilters
-                        ? 'No deliveries today'
-                        : 'No matching deliveries',
+                        ? 'No incoming HDD/SSD batches today'
+                        : 'No matching storage batches',
                     description: noFilters
-                        ? 'New incoming batches will appear here when receiving logs a delivery.'
-                        : 'Try a different search or filter. Matching deliveries will appear here.',
+                        ? 'Incoming hard-drive and SSD batches will appear here when receiving logs a delivery.'
+                        : filter.needsReviewOnly
+                            ? 'No pending QC batches for HDDs/SSDs.'
+                            : 'No storage batches match your search or selected QC status.',
                     actionLabel: 'Refresh',
                     footer: 'Showing all records • Assembly plant 01',
                     onAction: () =>
@@ -192,28 +195,42 @@ class _DeliveryCard extends StatelessWidget {
             children: [
               Row(
                 children: [
+                  ProductVisualThumbnail(
+                    name: '${delivery.material} ${delivery.materialCode}',
+                    size: 56,
+                  ),
+                  const SizedBox(width: AppSpacing.s12),
                   Expanded(
-                    child: Text(
-                      delivery.batchNumber,
-                      style: AppTextStyles.mono.copyWith(
-                        color: AppColors.slate900,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          delivery.batchNumber,
+                          style: AppTextStyles.mono.copyWith(
+                            color: AppColors.slate900,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.s4),
+                        Text(
+                          '${delivery.materialCode} • ${delivery.material}',
+                          style: AppTextStyles.caption.copyWith(
+                            color: AppColors.slate600,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ),
                   ),
+                  const SizedBox(width: AppSpacing.s8),
                   StatusBadge(delivery.status),
                 ],
               ),
               const SizedBox(height: AppSpacing.s8),
               Text(delivery.supplier,
                   style: AppTextStyles.bodyStrong.copyWith(fontSize: 14)),
-              const SizedBox(height: AppSpacing.s8),
-              Text(
-                '${delivery.materialCode} • ${delivery.material}',
-                style:
-                    AppTextStyles.caption.copyWith(color: AppColors.slate600),
-              ),
               const SizedBox(height: AppSpacing.s4),
               Row(
                 children: [

@@ -1,16 +1,170 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smart_factory_qc/app/sync_status.dart';
+import 'package:smart_factory_qc/data/repositories/audit_log_repository.dart';
 import 'package:smart_factory_qc/data/dummy_data.dart';
+import 'package:smart_factory_qc/data/repositories/auth_repository.dart';
+import 'package:smart_factory_qc/data/repositories/dashboard_repository.dart';
+import 'package:smart_factory_qc/data/repositories/delivery_repository.dart';
+import 'package:smart_factory_qc/data/repositories/inspection_repository.dart';
+import 'package:smart_factory_qc/data/repositories/inventory_repository.dart';
+import 'package:smart_factory_qc/data/repositories/profile_repository.dart';
+import 'package:smart_factory_qc/data/repositories/qc_repository.dart';
+import 'package:smart_factory_qc/data/repositories/settings_repository.dart';
+import 'package:smart_factory_qc/data/repositories/supabase_stock_movement_repository.dart';
+import 'package:smart_factory_qc/data/repositories/trace_repository.dart';
+import 'package:smart_factory_qc/data/services/sync_service.dart';
 import 'package:smart_factory_qc/domain/models/activity_entry.dart';
+import 'package:smart_factory_qc/domain/models/app_role.dart';
+import 'package:smart_factory_qc/domain/models/audit_log_record.dart';
 import 'package:smart_factory_qc/domain/models/audit_event.dart';
 import 'package:smart_factory_qc/domain/models/batch_status.dart';
 import 'package:smart_factory_qc/domain/models/delivery.dart';
 import 'package:smart_factory_qc/domain/models/inspection_record.dart';
 import 'package:smart_factory_qc/domain/models/inventory.dart';
+import 'package:smart_factory_qc/domain/repositories/stock_movement_repository.dart';
 import 'package:smart_factory_qc/domain/stock_calculator.dart';
 
 enum AppTab { home, deliveries, inventory, profile }
+
+final dashboardRepositoryProvider = Provider<DashboardRepository>(
+  (ref) => DashboardRepository(),
+);
+
+final lastSyncProvider = StateProvider<DateTime?>((ref) => null);
+
+final dashboardStatsProvider =
+    AsyncNotifierProvider<DashboardStatsController, DashboardStats>(
+  DashboardStatsController.new,
+);
+
+class DashboardStatsController extends AsyncNotifier<DashboardStats> {
+  @override
+  Future<DashboardStats> build() async {
+    ref.keepAlive();
+    return _fetchAndMarkSync();
+  }
+
+  Future<void> refresh() async {
+    state = const AsyncLoading<DashboardStats>();
+    state = await AsyncValue.guard(_fetchAndMarkSync);
+  }
+
+  Future<DashboardStats> _fetchAndMarkSync() async {
+    final stats =
+        await ref.read(dashboardRepositoryProvider).fetchDashboardStats();
+    ref.read(lastSyncProvider.notifier).state = DateTime.now();
+    return stats;
+  }
+}
+
+final recentActivityProvider = FutureProvider<List<ActivityEntry>>((ref) async {
+  ref.keepAlive();
+  final activity =
+      await ref.watch(dashboardRepositoryProvider).fetchRecentActivity();
+  ref.read(lastSyncProvider.notifier).state = DateTime.now();
+  return activity;
+});
+
+final authRepositoryProvider = Provider<AuthRepository>((ref) {
+  final repository = AuthRepository();
+  ref.onDispose(() => unawaited(repository.dispose()));
+  return repository;
+});
+
+final authStateProvider = StreamProvider<ApiAuthSession?>(
+  (ref) => ref.watch(authRepositoryProvider).watchAuthState(),
+);
+
+final syncServiceProvider = Provider<SyncService>((ref) {
+  final statusController = ref.read(syncStatusProvider.notifier);
+  final service = SyncService(
+    canSync: () =>
+        !ref.read(syncStatusProvider).isOffline &&
+        ref.read(authRepositoryProvider).currentSession != null,
+    onNetworkChanged: statusController.setConnectivityOffline,
+    onStateChanged: statusController.update,
+  );
+  statusController.setSyncHandler(service.syncPending);
+  ref.onDispose(() => unawaited(service.dispose()));
+  unawaited(service.start());
+  return service;
+});
+
+final profileRepositoryProvider = Provider<ProfileRepository>(
+  (ref) => ProfileRepository(),
+);
+
+final currentProfileProvider = Provider<AsyncValue<UserProfile>>((ref) {
+  return ref.watch(authStateProvider).when(
+        data: (session) {
+          if (session == null) {
+            return AsyncError<UserProfile>(
+              StateError('Sign in before loading your profile.'),
+              StackTrace.current,
+            );
+          }
+          final user = session.user;
+          final role = switch (user['role'] as String?) {
+            'manager' => 'Admin',
+            'inspector' => 'QA',
+            'operator' => 'Warehouse',
+            final value => value ?? 'Warehouse',
+          };
+          return AsyncData(
+            UserProfile(
+              id: user['id'] as String? ?? '',
+              fullName: user['name'] as String? ?? 'Factory User',
+              employeeId: user['employeeId'] as String? ?? '',
+              role: role,
+              status: 'approved',
+              email: user['email'] as String? ?? '',
+            ),
+          );
+        },
+        loading: () => const AsyncLoading<UserProfile>(),
+        error: AsyncError<UserProfile>.new,
+      );
+});
+
+final userRoleProvider = Provider<AsyncValue<AppRole?>>((ref) {
+  return ref.watch(currentProfileProvider).whenData(
+        (profile) => profile.status == 'approved' ? profile.appRole : null,
+      );
+});
+
+final pendingUsersProvider = FutureProvider<List<UserProfile>>((ref) {
+  ref.keepAlive();
+  return ref.watch(profileRepositoryProvider).fetchPendingUsers();
+});
+
+final settingsRepositoryProvider = Provider<SettingsRepository>(
+  (ref) => SettingsRepository(),
+);
+
+class SettingsController extends StateNotifier<AppSettings> {
+  SettingsController(this._repository) : super(_repository.load());
+
+  final SettingsRepository _repository;
+
+  void setLanguage(String value) =>
+      state = _repository.save(state.copyWith(language: value));
+
+  void setCurrency(String value) =>
+      state = _repository.save(state.copyWith(currency: value));
+
+  void setStockUnit(String value) =>
+      state = _repository.save(state.copyWith(stockUnit: value));
+}
+
+final settingsProvider = StateNotifierProvider<SettingsController, AppSettings>(
+  (ref) {
+    ref.keepAlive();
+    return SettingsController(ref.watch(settingsRepositoryProvider));
+  },
+);
 
 class ActiveTabController extends StateNotifier<AppTab> {
   ActiveTabController() : super(AppTab.home);
@@ -27,8 +181,8 @@ void returnToTab(BuildContext context, WidgetRef ref, AppTab tab) {
   Navigator.of(context).popUntil((route) => route.isFirst);
 }
 
-class DeliveryRepository extends StateNotifier<List<Delivery>> {
-  DeliveryRepository() : super(DummyData.deliveries);
+class DeliveryStateController extends StateNotifier<List<Delivery>> {
+  DeliveryStateController() : super(DummyData.deliveries);
 
   Delivery? byBatch(String batchNumber) {
     for (final delivery in state) {
@@ -69,9 +223,47 @@ class DeliveryRepository extends StateNotifier<List<Delivery>> {
   }
 }
 
-final deliveryRepositoryProvider =
-    StateNotifierProvider<DeliveryRepository, List<Delivery>>(
+final deliveryStateProvider =
+    StateNotifierProvider<DeliveryStateController, List<Delivery>>(
+  (ref) => DeliveryStateController(),
+);
+
+final deliveryRepositoryProvider = Provider<DeliveryRepository>(
   (ref) => DeliveryRepository(),
+);
+
+final inspectionRepositoryProvider = Provider<InspectionRepository>(
+  (ref) => InspectionRepository(
+    syncPending: () => ref.read(syncServiceProvider).syncPending(),
+  ),
+);
+
+final stockMovementRepositoryProvider = Provider<StockMovementRepository>(
+  (ref) => SupabaseStockMovementRepository(
+    syncPending: () => ref.read(syncServiceProvider).syncPending(),
+  ),
+);
+
+typedef InspectionSubmitter = Future<void> Function(InspectionRecord record);
+
+final inspectionSubmitterProvider = Provider<InspectionSubmitter>(
+  (ref) => ref.watch(inspectionRepositoryProvider).submitInspection,
+);
+
+final qcRepositoryProvider = Provider<QcRepository>(
+  (ref) => QcRepository(),
+);
+
+final inspectionsProvider = FutureProvider<List<InspectionRecord>>(
+  (ref) => ref.watch(qcRepositoryProvider).fetchInspections(),
+);
+
+final inspectionRecordsProvider = inspectionsProvider;
+
+typedef DeliveryFetcher = Future<List<Delivery>> Function();
+
+final deliveryFetcherProvider = Provider<DeliveryFetcher>(
+  (ref) => () => ref.read(deliveryRepositoryProvider).fetchDeliveries(),
 );
 
 final releaseNoteDraftProvider = StateProvider<String>(
@@ -127,15 +319,6 @@ final deliveryFilterProvider =
   (ref) => DeliveryFilterController(),
 );
 
-typedef DeliveryFetcher = Future<List<Delivery>> Function();
-
-final deliveryFetcherProvider = Provider<DeliveryFetcher>(
-  (ref) => () async {
-    await Future<void>.delayed(const Duration(milliseconds: 600));
-    return ref.read(deliveryRepositoryProvider);
-  },
-);
-
 final deliveriesProvider =
     AsyncNotifierProvider<DeliveriesController, List<Delivery>>(
   DeliveriesController.new,
@@ -144,11 +327,12 @@ final deliveriesProvider =
 class DeliveriesController extends AsyncNotifier<List<Delivery>> {
   @override
   Future<List<Delivery>> build() async {
-    final sync = ref.watch(syncStatusProvider);
-    if (sync.isOffline) {
+    ref.keepAlive();
+    final isOffline =
+        ref.watch(syncStatusProvider.select((status) => status.isOffline));
+    if (isOffline) {
       throw StateError('Deliveries are unavailable while offline.');
     }
-    ref.watch(deliveryRepositoryProvider);
     return ref.watch(deliveryFetcherProvider)();
   }
 
@@ -253,16 +437,36 @@ final inspectionDraftProvider =
   (ref) => InspectionController(),
 );
 
-class InspectionRecordsController
-    extends StateNotifier<List<InspectionRecord>> {
-  InspectionRecordsController() : super(const []);
+final auditLogRepositoryProvider = Provider<AuditLogRepository>(
+  (ref) => AuditLogRepository(),
+);
 
-  void add(InspectionRecord record) => state = [record, ...state];
-}
+final auditLogsProvider = FutureProvider<List<AuditLogRecord>>((ref) {
+  return ref.watch(auditLogRepositoryProvider).fetchLogs();
+});
 
-final inspectionRecordsProvider =
-    StateNotifierProvider<InspectionRecordsController, List<InspectionRecord>>(
-  (ref) => InspectionRecordsController(),
+final auditLogSearchProvider = StateProvider<String>((ref) => '');
+final auditLogModuleFilterProvider = StateProvider<String>((ref) => 'all');
+final auditLogUserFilterProvider = StateProvider<String>((ref) => 'all');
+
+final filteredAuditLogsProvider = Provider<AsyncValue<List<AuditLogRecord>>>(
+  (ref) {
+    final query = ref.watch(auditLogSearchProvider).trim().toLowerCase();
+    final module = ref.watch(auditLogModuleFilterProvider);
+    final userId = ref.watch(auditLogUserFilterProvider);
+    return ref.watch(auditLogsProvider).whenData(
+          (records) => records.where((record) {
+            final matchesQuery = query.isEmpty ||
+                record.module.toLowerCase().contains(query) ||
+                record.actionType.toLowerCase().contains(query) ||
+                record.userId.toLowerCase().contains(query) ||
+                record.recordId.toLowerCase().contains(query);
+            return matchesQuery &&
+                (module == 'all' || record.module == module) &&
+                (userId == 'all' || record.userId == userId);
+          }).toList(growable: false),
+        );
+  },
 );
 
 final auditTrailProvider =
@@ -339,7 +543,20 @@ class AuditTrailController extends StateNotifier<List<AuditEvent>> {
       ];
 }
 
-final traceQueryProvider = StateProvider<String>((ref) => 'B-1007');
+final traceRepositoryProvider = Provider<TraceRepository>(
+  (ref) => TraceRepository(),
+);
+
+final traceQueryProvider = StateProvider<String>((ref) => '');
+
+final traceSearchProvider =
+    FutureProvider.family<List<Map<String, dynamic>>, String>((ref, query) {
+  ref.keepAlive();
+  if (query.trim().isEmpty) {
+    return Future.value(const <Map<String, dynamic>>[]);
+  }
+  return ref.watch(traceRepositoryProvider).searchTraceHistory(query);
+});
 
 final filteredAuditTrailProvider = Provider<List<AuditEvent>>((ref) {
   final query = ref.watch(traceQueryProvider).trim().toLowerCase();
@@ -382,13 +599,16 @@ final inventoryFilterProvider =
   (ref) => InventoryFilterController(),
 );
 
+final inventoryRepositoryProvider = Provider<InventoryRepository>(
+  (ref) => InventoryRepository(),
+);
+
 typedef InventoryFetcher = Future<List<InventoryItem>> Function();
 
 final inventoryFetcherProvider = Provider<InventoryFetcher>(
-  (ref) => () async {
-    await Future<void>.delayed(const Duration(milliseconds: 600));
-    return DummyData.inventoryItems;
-  },
+  (ref) => () => ref.read(inventoryRepositoryProvider).fetchInventory(
+        preferCache: ref.read(syncStatusProvider).isOffline,
+      ),
 );
 
 final inventoryProvider =
@@ -399,20 +619,14 @@ final inventoryProvider =
 class InventoryController extends AsyncNotifier<List<InventoryItem>> {
   @override
   Future<List<InventoryItem>> build() async {
-    final sync = ref.watch(syncStatusProvider);
-    if (sync.isOffline) {
-      throw StateError('Inventory is unavailable while offline.');
-    }
+    ref.keepAlive();
+    ref.watch(syncStatusProvider.select((status) => status.isOffline));
     return ref.watch(inventoryFetcherProvider)();
   }
 
   Future<void> fetch() async {
     state = const AsyncLoading<List<InventoryItem>>();
-    final sync = ref.read(syncStatusProvider);
     state = await AsyncValue.guard(() async {
-      if (sync.isOffline) {
-        throw StateError('Inventory is unavailable while offline.');
-      }
       return ref.read(inventoryFetcherProvider)();
     });
   }
@@ -430,6 +644,7 @@ final filteredInventoryProvider =
       final matchesQuery = query.isEmpty ||
           item.sku.toLowerCase().contains(query) ||
           item.name.toLowerCase().contains(query) ||
+          (item.rackLocation?.toLowerCase().contains(query) ?? false) ||
           itemLocations
               .any((level) => level.locationId.toLowerCase().contains(query));
       return matchesQuery && (!filter.lowStockOnly || isLowStock(item, levels));
@@ -444,7 +659,7 @@ final filteredInventoryProvider =
 });
 
 class ActivityController extends StateNotifier<List<ActivityEntry>> {
-  ActivityController() : super(DummyData.activity);
+  ActivityController() : super(const []);
 
   void add(ActivityEntry entry) => state = [entry, ...state];
 }
