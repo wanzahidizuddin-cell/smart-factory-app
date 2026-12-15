@@ -14,9 +14,8 @@ class ResponsiveContent extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final availableWidth = constraints.maxWidth.isFinite
-            ? constraints.maxWidth
-            : maxWidth;
+        final availableWidth =
+            constraints.maxWidth.isFinite ? constraints.maxWidth : maxWidth;
         return Align(
           alignment: Alignment.topCenter,
           child: SizedBox(

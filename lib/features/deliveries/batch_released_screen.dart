@@ -51,7 +51,8 @@ class BatchReleasedScreen extends ConsumerWidget {
                 delivery: delivery,
                 onViewTrace: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
-                    builder: (_) => TraceSearchScreen(initialQuery: batchNumber),
+                    builder: (_) =>
+                        TraceSearchScreen(initialQuery: batchNumber),
                   ),
                 ),
                 onBackHome: () => returnToTab(context, ref, AppTab.home),

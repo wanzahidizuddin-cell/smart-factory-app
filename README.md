@@ -106,7 +106,29 @@ logging, and the hardware device registry. Existing deployments should apply the
 whole idempotent schema in the Supabase SQL editor after taking their normal
 database backup.
 
-## 6. Activation portal (React)
+## 6. Express/MongoDB API gateway
+
+The API gateway is in `backend/`. It keeps MongoDB as the edge source of truth
+and mirrors deliveries, inventory, and production records to Supabase.
+
+```powershell
+cd backend
+Copy-Item .env.example .env
+npm install
+npm start
+```
+
+Set unique production secrets in `backend/.env`, then keep `NODERED_API_KEY`
+consistent with the Node-RED function nodes. Apply
+`supabase/backend_gateway_schema.sql` before syncing records. The API listens
+on port `4000` and exposes `/api/deliveries`, `/api/inventory`,
+`/api/production`, `/api/dashboard/summary`, `/api/trace/:value`, and QC/release
+routes under `/api/deliveries/:id`.
+
+Do not expose MongoDB or Supabase directly to the Flutter client. Use the API
+base URL with the IRIV LAN address, and never commit `backend/.env`.
+
+## 7. Activation portal (React)
 
 The separate `activation-portal/` app is a Vite + React + TypeScript admin portal.
 Install and run it with:

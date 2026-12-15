@@ -9,7 +9,7 @@ class InventoryItem {
     required this.targetLevel,
     this.currentQuantity,
     this.rackLocation,
-    this.supplier = 'Northworks Supply',
+    this.supplier = 'Smart Factory Supply',
     this.specifications = 'Standard production material',
   });
 

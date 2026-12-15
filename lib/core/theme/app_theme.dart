@@ -148,7 +148,8 @@ class AppTheme {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppSpacing.radius),
-          side: const BorderSide(color: AppColors.slate200, width: AppSpacing.border),
+          side: const BorderSide(
+              color: AppColors.slate200, width: AppSpacing.border),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -166,7 +167,8 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.navy,
           minimumSize: const Size(64, AppSpacing.minTouch),
-          side: const BorderSide(color: AppColors.slate300, width: AppSpacing.border),
+          side: const BorderSide(
+              color: AppColors.slate300, width: AppSpacing.border),
           shape: shape,
           textStyle: buttonText,
         ),
@@ -187,7 +189,8 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
         hintStyle: const TextStyle(color: AppColors.slate400, fontSize: 15),
         border: inputBorder(AppColors.slate300),

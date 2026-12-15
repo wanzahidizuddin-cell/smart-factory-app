@@ -30,7 +30,8 @@ class SettingsRepository {
     if (!const {'en', 'es', 'ms'}.contains(settings.language) ||
         !const {'USD', 'EUR', 'MYR'}.contains(settings.currency) ||
         !const {'kg', 'lbs', 'units'}.contains(settings.stockUnit)) {
-      throw ArgumentError.value(settings, 'settings', 'Unsupported preference.');
+      throw ArgumentError.value(
+          settings, 'settings', 'Unsupported preference.');
     }
     _settings = settings;
     return _settings;

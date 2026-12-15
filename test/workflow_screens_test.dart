@@ -15,9 +15,13 @@ void main() {
   testWidgets(
       'releasing a quarantined delivery opens confirmation and updates state',
       (tester) async {
-    final container = ProviderContainer(
+    late ProviderContainer container;
+    container = ProviderContainer(
       overrides: [
         inspectionSubmitterProvider.overrideWithValue((_) async {}),
+        deliveryFetcherProvider.overrideWithValue(
+          () async => container.read(deliveryStateProvider),
+        ),
       ],
     );
     addTearDown(container.dispose);
@@ -29,6 +33,7 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
 
     await tester.drag(find.byType(ListView), const Offset(0, -320));
     await tester.pumpAndSettle();

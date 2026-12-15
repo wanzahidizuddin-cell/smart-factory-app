@@ -26,7 +26,6 @@ import 'package:smart_factory_qc/domain/models/inspection_record.dart';
 import 'package:smart_factory_qc/domain/models/inventory.dart';
 import 'package:smart_factory_qc/domain/repositories/stock_movement_repository.dart';
 import 'package:smart_factory_qc/domain/stock_calculator.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 enum AppTab { home, deliveries, inventory, profile }
 
@@ -69,12 +68,14 @@ final recentActivityProvider = FutureProvider<List<ActivityEntry>>((ref) async {
   return activity;
 });
 
-final authRepositoryProvider = Provider<AuthRepository>(
-  (ref) => AuthRepository(),
-);
+final authRepositoryProvider = Provider<AuthRepository>((ref) {
+  final repository = AuthRepository();
+  ref.onDispose(() => unawaited(repository.dispose()));
+  return repository;
+});
 
-final authStateProvider = StreamProvider<AuthState>(
-  (ref) => ref.watch(authRepositoryProvider).authStateChanges,
+final authStateProvider = StreamProvider<ApiAuthSession?>(
+  (ref) => ref.watch(authRepositoryProvider).watchAuthState(),
 );
 
 final syncServiceProvider = Provider<SyncService>((ref) {
@@ -82,7 +83,7 @@ final syncServiceProvider = Provider<SyncService>((ref) {
   final service = SyncService(
     canSync: () =>
         !ref.read(syncStatusProvider).isOffline &&
-        ref.read(authRepositoryProvider).currentUser != null,
+        ref.read(authRepositoryProvider).currentSession != null,
     onNetworkChanged: statusController.setConnectivityOffline,
     onStateChanged: statusController.update,
   );
@@ -96,10 +97,36 @@ final profileRepositoryProvider = Provider<ProfileRepository>(
   (ref) => ProfileRepository(),
 );
 
-final currentProfileProvider = FutureProvider<UserProfile>((ref) {
-  ref.keepAlive();
-  ref.watch(authStateProvider);
-  return ref.watch(profileRepositoryProvider).fetchCurrentProfile();
+final currentProfileProvider = Provider<AsyncValue<UserProfile>>((ref) {
+  return ref.watch(authStateProvider).when(
+        data: (session) {
+          if (session == null) {
+            return AsyncError<UserProfile>(
+              StateError('Sign in before loading your profile.'),
+              StackTrace.current,
+            );
+          }
+          final user = session.user;
+          final role = switch (user['role'] as String?) {
+            'manager' => 'Admin',
+            'inspector' => 'QA',
+            'operator' => 'Warehouse',
+            final value => value ?? 'Warehouse',
+          };
+          return AsyncData(
+            UserProfile(
+              id: user['id'] as String? ?? '',
+              fullName: user['name'] as String? ?? 'Factory User',
+              employeeId: user['employeeId'] as String? ?? '',
+              role: role,
+              status: 'approved',
+              email: user['email'] as String? ?? '',
+            ),
+          );
+        },
+        loading: () => const AsyncLoading<UserProfile>(),
+        error: AsyncError<UserProfile>.new,
+      );
 });
 
 final userRoleProvider = Provider<AsyncValue<AppRole?>>((ref) {

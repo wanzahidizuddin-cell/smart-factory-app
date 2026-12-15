@@ -11,7 +11,7 @@ import 'package:smart_factory_qc/features/shared/widgets/app_bottom_nav_bar.dart
 class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.onSignOut});
 
-  final VoidCallback onSignOut;
+  final Future<void> Function() onSignOut;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

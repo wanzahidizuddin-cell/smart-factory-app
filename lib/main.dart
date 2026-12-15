@@ -7,16 +7,15 @@ import 'package:smart_factory_qc/domain/models/app_role.dart';
 import 'package:smart_factory_qc/features/audit/screens/audit_log_screen.dart';
 import 'package:smart_factory_qc/features/auth/screens/login_page.dart';
 import 'package:smart_factory_qc/features/shared/providers/app_state.dart';
-import 'package:smart_factory_qc/features/telemetry/screens/telemetry_dashboard_screen.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:smart_factory_qc/core/constants/app_constants.dart';
+import 'package:smart_factory_qc/data/services/api_service.dart';
+import 'package:smart_factory_qc/data/services/server_config.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Supabase.initialize(
-    url: 'https://tujxmnnlnhjrdvntbxpa.supabase.co',
-    publishableKey: 'sb_publishable_SCMwaN9EKS9QhLGuoNRISA_-ARA6lvj',
-  );
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  final saved = await ServerConfig.load();
+  ApiService.setBaseUrl(saved ?? AppConstants.apiBaseUrl);
   runApp(const ProviderScope(child: SmartFactoryApp()));
 }
 
@@ -32,7 +31,6 @@ class SmartFactoryApp extends ConsumerWidget {
       home: const _AuthGate(),
       routes: {
         '/home': (context) => const _AuthenticatedAppShell(),
-        '/telemetry': (context) => const TelemetryDashboardScreen(),
         '/audit-logs': (context) => const _AdminRouteGuard(
               child: AuditLogScreen(),
             ),
@@ -67,12 +65,8 @@ class _AuthGate extends ConsumerWidget {
         ),
       ),
       data: (state) {
-        if (state.session == null) {
-          return LoginPage(
-            onSignedIn: () {
-              Navigator.of(context).pushReplacementNamed('/home');
-            },
-          );
+        if (state == null) {
+          return const LoginPage();
         }
         ref.read(syncServiceProvider).syncPending().catchError(
           (Object error, StackTrace stackTrace) {
@@ -135,24 +129,34 @@ class _AuthenticatedAppShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return AppShell(
       onSignOut: () async {
+        final navigator = Navigator.of(context, rootNavigator: true);
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        final container = ProviderScope.containerOf(context, listen: false);
+        Object? signOutError;
         try {
-          await ref.read(authRepositoryProvider).signOut();
-          if (context.mounted) {
-            Navigator.of(context).pushNamedAndRemoveUntil(
-              '/',
-              (route) => false,
+          await container.read(authRepositoryProvider).signOut();
+        } catch (error) {
+          signOutError = error;
+        }
+
+        container
+          ..invalidate(authStateProvider)
+          ..invalidate(currentProfileProvider)
+          ..invalidate(userRoleProvider)
+          ..read(activeTabProvider.notifier).select(AppTab.home);
+
+        if (navigator.mounted) {
+          navigator.pushNamedAndRemoveUntil('/', (_) => false);
+        }
+        if (signOutError != null && messenger != null && messenger.mounted) {
+          messenger
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(
+                    'Signed out, but saved credentials could not be cleared: $signOutError'),
+              ),
             );
-          }
-        } catch (_) {
-          if (context.mounted) {
-            ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(
-                const SnackBar(
-                  content: Text('Unable to sign out. Please try again.'),
-                ),
-              );
-          }
         }
       },
     );

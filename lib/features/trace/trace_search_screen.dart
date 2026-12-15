@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smart_factory_qc/core/theme/app_colors.dart';
 import 'package:smart_factory_qc/core/theme/app_theme.dart';
+import 'package:smart_factory_qc/core/widgets/product_visual_thumbnail.dart';
 import 'package:smart_factory_qc/core/widgets/responsive_content.dart';
 import 'package:smart_factory_qc/core/widgets/section_label.dart';
 import 'package:smart_factory_qc/features/shared/providers/app_state.dart';
@@ -146,9 +147,12 @@ class _TraceResultCard extends StatelessWidget {
     final title = isDelivery
         ? (result['batch_number'] as String? ?? 'Delivery')
         : (result['name'] as String? ?? 'Inventory item');
-    final materialName =
-        '${result['material'] ?? ''} ${result['name'] ?? ''}'.toLowerCase();
-    final status = (result['status'] as String? ?? '').toLowerCase();
+    final visualName = [
+      result['material'],
+      result['name'],
+      result['sku'],
+      title,
+    ].whereType<String>().join(' ');
     final details = isDelivery
         ? [
             result['supplier'],
@@ -169,13 +173,9 @@ class _TraceResultCard extends StatelessWidget {
 
     return Card(
       child: ListTile(
-        leading: Icon(
-          status == 'quarantined'
-              ? Icons.thermostat
-              : materialName.contains('nvme')
-                  ? Icons.memory
-                  : Icons.storage,
-          color: AppColors.accent,
+        leading: ProductVisualThumbnail(
+          name: visualName,
+          size: 56,
         ),
         title: Text(
           title,

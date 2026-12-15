@@ -4,8 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_factory_qc/core/widgets/role_gate.dart';
 import 'package:smart_factory_qc/domain/models/app_role.dart';
 import 'package:smart_factory_qc/features/shared/providers/app_state.dart';
-import 'package:smart_factory_qc/features/telemetry/models/hardware_device.dart';
-import 'package:smart_factory_qc/features/telemetry/services/telemetry_service.dart';
 
 void main() {
   test('application roles map to the existing Supabase profile roles', () {
@@ -37,16 +35,5 @@ void main() {
 
     expect(find.text('Restricted'), findsNothing);
     expect(find.text('Not authorized'), findsOneWidget);
-  });
-
-  test('telemetry emits four devices and marks low battery as warning',
-      () async {
-    final devices = await TelemetryService().watchDevices().first;
-
-    expect(devices, hasLength(4));
-    final lowBatteryDevice = devices.firstWhere(
-      (device) => device.batteryLevel < 15,
-    );
-    expect(lowBatteryDevice.status, HardwareDeviceStatus.warning);
   });
 }

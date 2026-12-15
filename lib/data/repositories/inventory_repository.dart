@@ -1,14 +1,14 @@
 import 'dart:async';
-import 'dart:io';
-
+import 'package:dio/dio.dart';
 import 'package:smart_factory_qc/data/local/local_db_service.dart';
 import 'package:smart_factory_qc/domain/models/inventory.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:smart_factory_qc/data/services/api_service.dart';
 
 class InventoryRepository {
-  InventoryRepository() : _client = Supabase.instance.client;
+  InventoryRepository({ApiService? apiService})
+      : _api = apiService ?? ApiService();
 
-  final SupabaseClient _client;
+  final ApiService _api;
 
   Future<List<InventoryItem>> fetchInventory({bool preferCache = false}) async {
     final localDatabase = await LocalDbService.open();
@@ -23,21 +23,21 @@ class InventoryRepository {
     }
 
     try {
-      final response =
-          await _client.from('inventory_items').select().order('sku');
-      final rows = List<Map<String, dynamic>>.from(response);
-      await localDatabase.saveCache('inventory_items', rows);
-      final locations = rows
-          .map((row) => row['rack_location'])
+      final rows = await _api.fetchInventory();
+      final mappedRows =
+          rows.map((row) => Map<String, dynamic>.from(row as Map)).toList();
+      await localDatabase.saveCache('inventory_items', mappedRows);
+      final locations = mappedRows
+          .map((row) => row['location'] ?? row['rack_location'])
           .whereType<String>()
           .toSet()
           .toList()
         ..sort();
       await localDatabase.saveCache('inventory_locations', locations);
-      return rows.map(_inventoryItemFromJson).toList(growable: false);
-    } on SocketException catch (error) {
-      return _readCachedInventory(localDatabase, error);
+      return mappedRows.map(_inventoryItemFromJson).toList(growable: false);
     } on TimeoutException catch (error) {
+      return _readCachedInventory(localDatabase, error);
+    } on DioException catch (error) {
       return _readCachedInventory(localDatabase, error);
     }
   }
@@ -67,16 +67,24 @@ class InventoryRepository {
 
   InventoryItem _inventoryItemFromJson(Map<String, dynamic> json) {
     return InventoryItem(
-      id: json['id'] as String,
-      sku: json['sku'] as String,
-      name: json['name'] as String,
-      unit: json['unit'] as String,
-      rackLocation: json['rack_location'] as String,
-      currentQuantity: (json['current_quantity'] as num).toDouble(),
-      reorderLevel: (json['reorder_level'] as num).toDouble(),
-      targetLevel: (json['target_level'] as num).toDouble(),
-      supplier: json['supplier'] as String,
-      specifications: json['specifications'] as String,
+      id: json['id'] as String? ?? json['_id'] as String? ?? '',
+      sku: json['itemCode'] as String? ?? json['sku'] as String? ?? '',
+      name: json['itemName'] as String? ?? json['name'] as String? ?? '',
+      unit: json['unit'] as String? ?? 'unit',
+      rackLocation:
+          json['location'] as String? ?? json['rack_location'] as String? ?? '',
+      currentQuantity:
+          ((json['stockQty'] ?? json['current_quantity']) as num).toDouble(),
+      reorderLevel:
+          ((json['reorderLevel'] ?? json['reorder_level']) as num).toDouble(),
+      targetLevel: ((json['targetLevel'] ??
+              json['target_level'] ??
+              json['reorderLevel'] ??
+              json['reorder_level']) as num)
+          .toDouble(),
+      supplier: json['supplier'] as String? ?? 'Smart Factory Supply',
+      specifications:
+          json['specifications'] as String? ?? 'Standard production material',
     );
   }
 }

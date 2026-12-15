@@ -71,9 +71,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('03'), findsOneWidget);
-    expect(find.text('02'), findsOneWidget);
-    expect(find.text('01'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('1'), findsOneWidget);
     expect(find.textContaining('Last synced '), findsOneWidget);
   });
 }

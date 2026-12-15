@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smart_factory_qc/core/theme/app_colors.dart';
 import 'package:smart_factory_qc/core/theme/app_theme.dart';
 import 'package:smart_factory_qc/core/utils/format.dart';
+import 'package:smart_factory_qc/core/widgets/product_visual_thumbnail.dart';
 import 'package:smart_factory_qc/core/widgets/section_label.dart';
 import 'package:smart_factory_qc/core/widgets/status_badge.dart';
-import 'package:smart_factory_qc/domain/models/batch_status.dart';
 import 'package:smart_factory_qc/domain/models/delivery.dart';
 import 'package:smart_factory_qc/features/deliveries/delivery_detail_screen.dart';
 import 'package:smart_factory_qc/features/shared/providers/app_state.dart';
@@ -195,44 +195,42 @@ class _DeliveryCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(right: AppSpacing.s8),
-                    child: Icon(
-                      delivery.status == BatchStatus.quarantined
-                          ? Icons.thermostat
-                          : delivery.material.toLowerCase().contains('nvme')
-                              ? Icons.memory
-                              : Icons.storage,
-                      color: delivery.status == BatchStatus.quarantined
-                          ? AppColors.failed
-                          : AppColors.accent,
-                      size: 20,
-                    ),
+                  ProductVisualThumbnail(
+                    name: '${delivery.material} ${delivery.materialCode}',
+                    size: 56,
                   ),
+                  const SizedBox(width: AppSpacing.s12),
                   Expanded(
-                    child: Text(
-                      delivery.batchNumber,
-                      style: AppTextStyles.mono.copyWith(
-                        color: AppColors.slate900,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          delivery.batchNumber,
+                          style: AppTextStyles.mono.copyWith(
+                            color: AppColors.slate900,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.s4),
+                        Text(
+                          '${delivery.materialCode} • ${delivery.material}',
+                          style: AppTextStyles.caption.copyWith(
+                            color: AppColors.slate600,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ),
                   ),
+                  const SizedBox(width: AppSpacing.s8),
                   StatusBadge(delivery.status),
                 ],
               ),
               const SizedBox(height: AppSpacing.s8),
               Text(delivery.supplier,
                   style: AppTextStyles.bodyStrong.copyWith(fontSize: 14)),
-              const SizedBox(height: AppSpacing.s8),
-              Text(
-                '${delivery.materialCode} • ${delivery.material}',
-                style:
-                    AppTextStyles.caption.copyWith(color: AppColors.slate600),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
               const SizedBox(height: AppSpacing.s4),
               Row(
                 children: [

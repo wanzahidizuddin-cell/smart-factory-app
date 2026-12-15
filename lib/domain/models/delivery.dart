@@ -2,6 +2,7 @@ import 'package:smart_factory_qc/domain/models/batch_status.dart';
 
 class Delivery {
   const Delivery({
+    this.id = '',
     required this.batchNumber,
     required this.supplier,
     required this.material,
@@ -19,6 +20,7 @@ class Delivery {
     this.authorisedAt = '',
   });
 
+  final String id;
   final String batchNumber;
   final String supplier;
   final String material;
@@ -43,6 +45,7 @@ class Delivery {
     String? authorisedAt,
   }) =>
       Delivery(
+        id: id,
         batchNumber: batchNumber,
         supplier: supplier,
         material: material,

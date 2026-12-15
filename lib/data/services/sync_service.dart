@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:smart_factory_qc/data/local/local_db_service.dart';
-import 'package:smart_factory_qc/data/services/audit_log_service.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 typedef SyncStateUpdater = void Function({
   int? pendingRecords,
@@ -19,16 +17,12 @@ class SyncService {
     required this.onNetworkChanged,
     required this.onStateChanged,
     Connectivity? connectivity,
-    SupabaseClient? client,
-  })  : _connectivity = connectivity ?? Connectivity(),
-        _clientOverride = client;
+  }) : _connectivity = connectivity ?? Connectivity();
 
   final bool Function() canSync;
   final ValueChanged<bool> onNetworkChanged;
   final SyncStateUpdater onStateChanged;
   final Connectivity _connectivity;
-  final SupabaseClient? _clientOverride;
-  SupabaseClient get _client => _clientOverride ?? Supabase.instance.client;
   StreamSubscription<List<ConnectivityResult>>? _subscription;
   Timer? _pollingTimer;
   bool _started = false;
@@ -126,106 +120,8 @@ class SyncService {
   }
 
   Future<void> _execute(SyncQueueEntry action) async {
-    switch (action.actionType) {
-      case 'inspection_submit':
-        await _submitInspection(action);
-      case 'stock_movement_append':
-        await _appendStockMovement(action);
-      default:
-        throw StateError('Unsupported queued action: ${action.actionType}');
-    }
-  }
-
-  Future<void> _appendStockMovement(SyncQueueEntry action) async {
-    final payload = action.payload;
-    final existing = await _client
-        .from('stock_movements')
-        .select('id')
-        .eq('client_action_id', action.id)
-        .maybeSingle();
-    final movementId = existing == null
-        ? (await _client
-            .from('stock_movements')
-            .insert({
-              ...payload,
-              'client_action_id': action.id,
-            })
-            .select('id')
-            .single())['id'] as String
-        : existing['id'] as String;
-
-    await AuditLogService(_client).record(
-      actionId: action.id,
-      actionType: 'stock_movement_recorded',
-      userId: payload['performed_by'] as String,
-      module: 'inventory',
-      recordId: payload['item_id'] as String,
-      previousState: null,
-      newState: {
-        ...payload,
-        'id': movementId,
-      },
-    );
-  }
-
-  Future<void> _submitInspection(SyncQueueEntry action) async {
-    final payload = action.payload;
-    final existing = await _client
-        .from('inspections')
-        .select('id')
-        .eq('client_action_id', action.id)
-        .maybeSingle();
-    final String inspectionId;
-    if (existing != null) {
-      inspectionId = existing['id'] as String;
-    } else {
-      final delivery = await _client
-          .from('deliveries')
-          .select('id')
-          .eq('batch_number', payload['batch_number'] as String)
-          .maybeSingle();
-      if (delivery == null) {
-        throw StateError(
-          'Batch ${payload['batch_number']} was not found while synchronizing.',
-        );
-      }
-
-      final inspection = <String, dynamic>{
-        'client_action_id': action.id,
-        'serial_number': payload['serial_number'],
-        'delivery_id': delivery['id'],
-        'machine': payload['machine'],
-        'defect_category': payload['defect_category'],
-        'result': payload['result'],
-        'notes': payload['notes'],
-        'photo_count': payload['photo_count'],
-        'inspector_id': payload['inspector_id'],
-      };
-      final inserted = await _client
-          .from('inspections')
-          .insert(inspection)
-          .select('id')
-          .single();
-      inspectionId = inserted['id'] as String;
-    }
-
-    await AuditLogService(_client).record(
-      actionId: action.id,
-      actionType: 'inspection_recorded',
-      userId: payload['inspector_id'] as String,
-      module: 'inspections',
-      recordId: payload['serial_number'] as String,
-      previousState: null,
-      newState: {
-        'id': inspectionId,
-        'batch_number': payload['batch_number'],
-        'serial_number': payload['serial_number'],
-        'machine': payload['machine'],
-        'defect_category': payload['defect_category'],
-        'result': payload['result'],
-        'notes': payload['notes'],
-        'photo_count': payload['photo_count'],
-      },
+    throw StateError(
+      'Offline actions are disabled: ${action.actionType}',
     );
   }
 

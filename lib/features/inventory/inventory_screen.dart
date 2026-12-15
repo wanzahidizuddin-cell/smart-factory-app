@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smart_factory_qc/core/theme/app_colors.dart';
 import 'package:smart_factory_qc/core/theme/app_theme.dart';
 import 'package:smart_factory_qc/core/utils/format.dart';
+import 'package:smart_factory_qc/core/widgets/product_visual_thumbnail.dart';
 import 'package:smart_factory_qc/core/widgets/section_label.dart';
 import 'package:smart_factory_qc/core/widgets/status_badge.dart';
 import 'package:smart_factory_qc/data/dummy_data.dart';
@@ -180,6 +181,9 @@ class _InventoryCard extends StatelessWidget {
     final fill = item.targetLevel == 0
         ? 0.0
         : (total / item.targetLevel).clamp(0.0, 1.0);
+    final reorderMarker = item.targetLevel == 0
+        ? 0.0
+        : (item.reorderLevel / item.targetLevel).clamp(0.0, 1.0);
     final locations = levels.where((level) => level.itemId == item.id).toList();
     final primaryLocation = item.rackLocation?.isNotEmpty == true
         ? item.rackLocation!
@@ -217,32 +221,33 @@ class _InventoryCard extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.s4),
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(right: AppSpacing.s8),
-                    child: Icon(
-                      item.name.toLowerCase().contains('nvme')
-                          ? Icons.memory
-                          : Icons.storage,
-                      color: AppColors.accent,
-                      size: 18,
-                    ),
+                  ProductVisualThumbnail(
+                    name: '${item.name} ${item.sku}',
+                    size: 56,
                   ),
+                  const SizedBox(width: AppSpacing.s12),
                   Expanded(
-                    child: Text(
-                      item.name,
-                      style: AppTextStyles.bodyStrong.copyWith(fontSize: 13),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.name,
+                          style:
+                              AppTextStyles.bodyStrong.copyWith(fontSize: 13),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: AppSpacing.s4),
+                        Text(
+                          primaryLocation,
+                          style: AppTextStyles.caption.copyWith(fontSize: 11),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(width: AppSpacing.s8),
-                  Text(
-                    primaryLocation,
-                    style: AppTextStyles.caption.copyWith(fontSize: 11),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
@@ -257,20 +262,55 @@ class _InventoryCard extends StatelessWidget {
                   ),
                   const Spacer(),
                   Text(
-                    'Reorder ≤ ${formatQty(item.reorderLevel)} ${item.unit}',
+                    'Reorder at ${formatQty(item.reorderLevel)} ${item.unit}',
                     style: AppTextStyles.caption.copyWith(fontSize: 10),
                   ),
                 ],
               ),
               const SizedBox(height: AppSpacing.s8),
               Semantics(
-                label: 'Stock level ${(fill * 100).round()} percent of target',
-                child: LinearProgressIndicator(
-                  value: fill,
-                  minHeight: 4,
-                  borderRadius: BorderRadius.circular(4),
-                  backgroundColor: AppColors.slate200,
-                  color: AppColors.accent,
+                label:
+                    'Current stock ${formatQty(total)} ${item.unit}; reorder threshold ${formatQty(item.reorderLevel)} ${item.unit}',
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final markerLeft = (constraints.maxWidth * reorderMarker)
+                        .clamp(0.0, constraints.maxWidth - 2)
+                        .toDouble();
+                    return SizedBox(
+                      height: 10,
+                      child: Stack(
+                        children: [
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: SizedBox(
+                              width: constraints.maxWidth,
+                              child: LinearProgressIndicator(
+                                value: fill,
+                                minHeight: 6,
+                                borderRadius: BorderRadius.circular(6),
+                                backgroundColor: AppColors.slate200,
+                                color: low
+                                    ? AppColors.quarantined
+                                    : AppColors.accent,
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: markerLeft,
+                            top: 0,
+                            bottom: 0,
+                            child: Container(
+                              width: 2,
+                              decoration: BoxDecoration(
+                                color: AppColors.slate900,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
               ),
             ],

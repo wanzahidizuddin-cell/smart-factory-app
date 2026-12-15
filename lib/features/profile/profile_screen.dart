@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smart_factory_qc/app/sync_status.dart';
+import 'package:smart_factory_qc/core/constants/app_constants.dart';
 import 'package:smart_factory_qc/core/theme/app_colors.dart';
 import 'package:smart_factory_qc/core/theme/app_theme.dart';
 import 'package:smart_factory_qc/core/widgets/role_gate.dart';
@@ -8,13 +9,15 @@ import 'package:smart_factory_qc/core/widgets/responsive_content.dart';
 import 'package:smart_factory_qc/core/widgets/section_label.dart';
 import 'package:smart_factory_qc/data/repositories/profile_repository.dart';
 import 'package:smart_factory_qc/data/repositories/settings_repository.dart';
+import 'package:smart_factory_qc/data/services/api_service.dart';
 import 'package:smart_factory_qc/domain/models/app_role.dart';
 import 'package:smart_factory_qc/features/shared/providers/app_state.dart';
+import 'package:smart_factory_qc/features/shared/widgets/server_settings_dialog.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key, required this.onSignOut});
 
-  final VoidCallback onSignOut;
+  final Future<void> Function() onSignOut;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -81,10 +84,14 @@ class ProfileScreen extends ConsumerWidget {
               child: Column(
                 children: [
                   ListTile(
-                    leading: const Icon(Icons.sensors_rounded),
-                    title: const Text('Hardware telemetry'),
+                    leading: const Icon(Icons.dns_rounded),
+                    title: const Text('Server connection'),
+                    subtitle: Text(
+                      ApiService.baseUrl,
+                      style: AppTextStyles.caption,
+                    ),
                     trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => Navigator.of(context).pushNamed('/telemetry'),
+                    onTap: () => _openServerConnection(context, ref),
                   ),
                   const Divider(height: 1),
                   RoleGate(
@@ -108,15 +115,18 @@ class ProfileScreen extends ConsumerWidget {
                     leading: const Icon(Icons.support_agent_rounded),
                     title: const Text('Support Center',
                         style: AppTextStyles.bodyStrong),
-                    subtitle: const Text('Contact the Smart Factory team'),
+                    subtitle: const Text(
+                      'Plant contacts, server status and help',
+                    ),
                     trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => _showSupportCenter(context),
+                    onTap: () => _showSupportCenter(context, syncStatus),
                   ),
                   const Divider(height: 1),
                   const ListTile(
                     leading: Icon(Icons.info_outline_rounded),
                     title: Text('App version', style: AppTextStyles.bodyStrong),
-                    trailing: Text('v1.0.0+1', style: AppTextStyles.caption),
+                    trailing: Text(AppConstants.appVersion,
+                        style: AppTextStyles.caption),
                   ),
                 ],
               ),
@@ -136,26 +146,150 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
+  Future<void> _openServerConnection(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final oldUrl = ApiService.baseUrl;
+    final saved = await showServerSettingsDialog(context);
+    if (saved == null || saved == oldUrl) return;
+
+    await ref.read(authRepositoryProvider).signOut();
+    ref
+      ..invalidate(authStateProvider)
+      ..invalidate(currentProfileProvider);
+
+    if (!context.mounted) return;
+    Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Server changed. Sign in is required again.'),
+        ),
+      );
+  }
+
   Widget _personalDetailsCard(
     BuildContext context,
     WidgetRef ref,
     UserProfile user,
   ) {
+    final roleLabel = switch (user.appRole) {
+      AppRole.systemAdmin || AppRole.shiftManager => 'Manager',
+      AppRole.qualityInspector => 'Inspector',
+      AppRole.floorWorker => 'Operator',
+    };
+    final roleColor = switch (user.appRole) {
+      AppRole.systemAdmin || AppRole.shiftManager => AppColors.accent,
+      AppRole.qualityInspector => AppColors.passedText,
+      AppRole.floorWorker => AppColors.quarantinedText,
+    };
+    final roleBackground = switch (user.appRole) {
+      AppRole.systemAdmin || AppRole.shiftManager => AppColors.accentSoft,
+      AppRole.qualityInspector => AppColors.passedSoft,
+      AppRole.floorWorker => AppColors.quarantinedSoft,
+    };
+    final initials = user.fullName
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .take(2)
+        .map((part) => part[0].toUpperCase())
+        .join();
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.s16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const SectionLabel('Personal details'),
-            const SizedBox(height: AppSpacing.s8),
-            Text(user.fullName, style: AppTextStyles.bodyStrong),
-            const SizedBox(height: AppSpacing.s4),
-            Text(user.employeeId, style: AppTextStyles.mono),
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 25,
+                  backgroundColor: AppColors.accentSoft,
+                  child: Text(
+                    initials.isEmpty ? '?' : initials,
+                    style: AppTextStyles.bodyStrong.copyWith(
+                      color: AppColors.accent,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.s12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        user.fullName,
+                        style: AppTextStyles.bodyStrong,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: AppSpacing.s4),
+                      Text(
+                        user.email.isEmpty
+                            ? 'Email unavailable for this session'
+                            : user.email,
+                        style: AppTextStyles.caption,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.s8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s8,
+                    vertical: AppSpacing.s4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: roleBackground,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    roleLabel,
+                    style: AppTextStyles.caption.copyWith(
+                      color: roleColor,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.s16),
+            const Divider(height: 1),
             const SizedBox(height: AppSpacing.s12),
-            const SectionLabel('Role & account status'),
-            const SizedBox(height: AppSpacing.s4),
-            Text('${user.role} · ${user.status}', style: AppTextStyles.body),
+            Row(
+              children: [
+                const Icon(
+                  Icons.badge_outlined,
+                  size: 18,
+                  color: AppColors.slate500,
+                ),
+                const SizedBox(width: AppSpacing.s8),
+                Expanded(
+                  child: Text(
+                    user.employeeId.isEmpty
+                        ? 'Employee ID not available'
+                        : 'Employee ID · ${user.employeeId}',
+                    style: AppTextStyles.caption,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.s8),
+                Text(
+                  user.status,
+                  style: AppTextStyles.caption.copyWith(
+                    color: AppColors.passedText,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: AppSpacing.s8),
             Wrap(
               spacing: AppSpacing.s8,
@@ -520,22 +654,206 @@ Future<void> _rejectUser(
 String? _requiredValidator(String? value) =>
     value == null || value.trim().isEmpty ? 'Required' : null;
 
-void _showSupportCenter(BuildContext context) {
-  showDialog<void>(
+void _showSupportCenter(
+  BuildContext context,
+  SyncStatusState syncStatus,
+) {
+  showModalBottomSheet<void>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('Support Center'),
-      content: const Text(
-        'For help with Smart Factory QC, contact your system administrator.',
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (_) => _SupportCenterSheet(syncStatus: syncStatus),
+  );
+}
+
+class _SupportCenterSheet extends StatefulWidget {
+  const _SupportCenterSheet({required this.syncStatus});
+
+  final SyncStatusState syncStatus;
+
+  @override
+  State<_SupportCenterSheet> createState() => _SupportCenterSheetState();
+}
+
+class _SupportCenterSheetState extends State<_SupportCenterSheet> {
+  late final Future<ServerTestResult>? _serverCheck;
+
+  @override
+  void initState() {
+    super.initState();
+    _serverCheck = widget.syncStatus.isOffline
+        ? null
+        : ApiService.testConnection(ApiService.baseUrl);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.s16,
+          0,
+          AppSpacing.s16,
+          AppSpacing.s16,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Smart Factory Support', style: AppTextStyles.title),
+            const SizedBox(height: AppSpacing.s4),
+            const Text(
+              'Help for Assembly Plant 01',
+              style: AppTextStyles.caption,
+            ),
+            const SizedBox(height: AppSpacing.s16),
+            const _SupportDetail(
+              icon: Icons.support_agent_rounded,
+              title: 'Primary contact',
+              subtitle: 'Plant system administrator',
+            ),
+            const SizedBox(height: AppSpacing.s8),
+            const _SupportDetail(
+              icon: Icons.location_on_outlined,
+              title: 'Contact channel',
+              subtitle:
+                  'Ask the on-duty shift supervisor at the production office.',
+            ),
+            const SizedBox(height: AppSpacing.s16),
+            const SectionLabel('Current server status'),
+            const SizedBox(height: AppSpacing.s8),
+            _buildServerStatus(),
+            const SizedBox(height: AppSpacing.s8),
+            SelectableText(
+              ApiService.baseUrl,
+              style: AppTextStyles.mono.copyWith(fontSize: 11),
+            ),
+            const SizedBox(height: AppSpacing.s16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Done'),
+              ),
+            ),
+          ],
+        ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialogContext),
-          child: const Text('Close'),
+    );
+  }
+
+  Widget _buildServerStatus() {
+    if (widget.syncStatus.isOffline) {
+      return const _ServerStatus(
+        message: 'Offline mode — server check skipped',
+        color: AppColors.quarantinedText,
+        icon: Icons.cloud_off_rounded,
+      );
+    }
+
+    return FutureBuilder<ServerTestResult>(
+      future: _serverCheck,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const _ServerStatus(
+            message: 'Checking API connection…',
+            color: AppColors.accent,
+            icon: Icons.sync_rounded,
+          );
+        }
+        if (snapshot.hasError) {
+          return _ServerStatus(
+            message: 'Status unavailable: ${snapshot.error}',
+            color: AppColors.failedText,
+            icon: Icons.error_outline_rounded,
+          );
+        }
+        final result = snapshot.data;
+        if (result == null || !result.success) {
+          return _ServerStatus(
+            message: result?.message ?? 'Server status unavailable',
+            color: AppColors.failedText,
+            icon: Icons.error_outline_rounded,
+          );
+        }
+        return _ServerStatus(
+          message: result.message,
+          color: AppColors.passedText,
+          icon: Icons.check_circle_outline_rounded,
+        );
+      },
+    );
+  }
+}
+
+class _SupportDetail extends StatelessWidget {
+  const _SupportDetail({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 20, color: AppColors.accent),
+        const SizedBox(width: AppSpacing.s12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title,
+                  style: AppTextStyles.bodyStrong.copyWith(fontSize: 14)),
+              const SizedBox(height: AppSpacing.s4),
+              Text(subtitle, style: AppTextStyles.caption),
+            ],
+          ),
         ),
       ],
-    ),
-  );
+    );
+  }
+}
+
+class _ServerStatus extends StatelessWidget {
+  const _ServerStatus({
+    required this.message,
+    required this.color,
+    required this.icon,
+  });
+
+  final String message;
+  final Color color;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.s12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(AppSpacing.radius),
+        border: Border.all(color: color.withValues(alpha: 0.24)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: AppSpacing.s8),
+          Expanded(
+            child: Text(
+              message,
+              style: AppTextStyles.caption.copyWith(color: color),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 void _showMessage(BuildContext context, String message) {

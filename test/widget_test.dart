@@ -7,9 +7,9 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smart_factory_qc/data/repositories/auth_repository.dart';
 import 'package:smart_factory_qc/main.dart';
 import 'package:smart_factory_qc/features/shared/providers/app_state.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   testWidgets('shows the Smart Factory login page',
@@ -18,9 +18,7 @@ void main() {
       ProviderScope(
         overrides: [
           authStateProvider.overrideWith(
-            (ref) => Stream.value(
-              const AuthState(AuthChangeEvent.initialSession, null),
-            ),
+            (ref) => Stream<ApiAuthSession?>.value(null),
           ),
         ],
         child: const SmartFactoryApp(),
